@@ -1,6 +1,7 @@
-import { LitElement, css, html } from 'lit';
-import { customElement, property, query } from 'lit/decorators.js';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { baseStyles } from '../shared-styles.js';
+import { delegatingShadowRootOptions, hostLabelText, submitOnEnter, syncValidity } from '../form-control.js';
 
 const fieldStyles = css`
   ${baseStyles}
@@ -90,25 +91,52 @@ const fieldStyles = css`
  * `<ctk-text-input>` — a text field styled as a small panel: `panel-ink`
  * border, halftone shadow, lift on focus instead of a glow ring.
  *
+ * Form-associated: inside a `<form>` it submits `value` under `name`, joins
+ * constraint validation (`required`, `minlength`, `pattern`, …), and Enter
+ * submits the form. A page `<label for>` pointing at it names the inner input.
+ *
  * @fires ctk-input - detail: `{ value: string }`, on every keystroke.
  * @fires ctk-change - detail: `{ value: string }`, on blur/commit.
  */
 @customElement('ctk-text-input')
 export class CtkTextInput extends LitElement {
   static styles = fieldStyles;
+  static formAssociated = true;
+  static shadowRootOptions = delegatingShadowRootOptions;
 
   @property() label = '';
   @property() value = '';
   @property() placeholder = '';
-  @property() type: 'text' | 'email' | 'password' | 'number' = 'text';
+  @property() type: 'text' | 'email' | 'password' | 'number' | 'search' | 'tel' | 'url' = 'text';
   @property() hint = '';
   @property() error = '';
   @property({ type: Boolean, reflect: true }) disabled = false;
+  /** Field name submitted with the owning form. */
+  @property() name = '';
+  /** Passed to the inner input, e.g. `username`, `current-password`, `email`. */
+  @property() autocomplete = '';
+  @property({ type: Boolean }) required = false;
+  @property() inputmode = '';
+  @property() enterkeyhint = '';
+  @property({ type: Number }) minlength?: number;
+  @property({ type: Number }) maxlength?: number;
+  @property() pattern = '';
+
+  @state() private _hostLabel = '';
+  @state() private _formDisabled = false;
 
   @query('input') private _input!: HTMLInputElement;
 
+  #internals = this.attachInternals();
+
+  connectedCallback() {
+    super.connectedCallback();
+    queueMicrotask(() => this.#syncLabel());
+  }
+
   render() {
     const id = 'input';
+    const describedBy = this.error.trim() ? 'error' : this.hint ? 'hint' : '';
     return html`
       <div class="field">
         ${this.label ? html`<label for=${id}>${this.label}</label>` : null}
@@ -119,18 +147,56 @@ export class CtkTextInput extends LitElement {
             .value=${this.value}
             type=${this.type}
             placeholder=${this.placeholder}
-            ?disabled=${this.disabled}
+            autocomplete=${this.autocomplete || nothing}
+            inputmode=${this.inputmode || nothing}
+            enterkeyhint=${this.enterkeyhint || nothing}
+            minlength=${this.minlength ?? nothing}
+            maxlength=${this.maxlength ?? nothing}
+            pattern=${this.pattern || nothing}
+            aria-label=${!this.label && this._hostLabel ? this._hostLabel : nothing}
+            aria-invalid=${this.error ? 'true' : nothing}
+            aria-describedby=${describedBy || nothing}
+            ?required=${this.required}
+            ?disabled=${this.disabled || this._formDisabled}
             @input=${this.#onInput}
             @change=${this.#onChange}
+            @keydown=${this.#onKeydown}
+            @focus=${this.#syncLabel}
           />
         </div>
-        ${this.error
-          ? html`<span class="error">${this.error}</span>`
+        ${this.error.trim()
+          ? html`<span class="error" id="error">${this.error}</span>`
           : this.hint
-            ? html`<span class="hint">${this.hint}</span>`
+            ? html`<span class="hint" id="hint">${this.hint}</span>`
             : null}
       </div>
     `;
+  }
+
+  updated(changed: PropertyValues<this>) {
+    super.updated(changed);
+    this.#internals.setFormValue(this.value);
+    syncValidity(this.#internals, this._input, this.disabled || this._formDisabled);
+  }
+
+  formResetCallback() {
+    this.value = '';
+  }
+
+  formDisabledCallback(disabled: boolean) {
+    this._formDisabled = disabled;
+  }
+
+  formStateRestoreCallback(state: string | File | FormData | null) {
+    if (typeof state === 'string') this.value = state;
+  }
+
+  #syncLabel() {
+    this._hostLabel = hostLabelText(this, this.#internals);
+  }
+
+  #onKeydown(e: KeyboardEvent) {
+    submitOnEnter(e, this.#internals);
   }
 
   #onInput() {

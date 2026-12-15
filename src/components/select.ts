@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { setPresence } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
+import { delegatingShadowRootOptions, hostLabelText } from '../form-control.js';
 
 export interface CtkSelectOption {
   value: string;
@@ -160,6 +161,17 @@ export class CtkSelect extends LitElement {
       font-weight: 700;
       flex: none;
     }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
   `;
 
   @property() label = '';
@@ -167,12 +179,25 @@ export class CtkSelect extends LitElement {
   @property() value = '';
   @property() placeholder = 'Select an option';
   @property({ attribute: false }) options: CtkSelectOption[] = [];
+  /** Field name submitted with the owning form. */
+  @property() name = '';
 
   @state() private _open = false;
+  @state() private _hostLabel = '';
+
+  static formAssociated = true;
+  static shadowRootOptions = delegatingShadowRootOptions;
+
+  #internals = this.attachInternals();
 
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener('click', this.#onDocClick);
+    queueMicrotask(() => this.#syncLabel());
+  }
+
+  #syncLabel() {
+    this._hostLabel = hostLabelText(this, this.#internals);
   }
 
   disconnectedCallback() {
@@ -184,19 +209,24 @@ export class CtkSelect extends LitElement {
     const selected = this.options.find((o) => o.value === this.value);
     return html`
       <div class="field">
-        ${this.label ? html`<label id="lbl">${this.label}</label>` : null}
+        ${this.label
+          ? html`<label id="lbl">${this.label}</label>`
+          : this._hostLabel
+            ? html`<span id="lbl" class="sr-only">${this._hostLabel}</span>`
+            : null}
         <div class="cselect">
           <button
             type="button"
             class="trigger"
             aria-haspopup="listbox"
             aria-expanded=${this._open}
-            aria-labelledby="lbl"
+            aria-labelledby=${this.label || this._hostLabel ? 'lbl cur' : 'cur'}
             @click=${this.#toggle}
+            @focus=${this.#syncLabel}
           >
             <span class="current ${selected ? '' : 'placeholder'}">
               ${selected?.icon ? html`<span class="opt-icon" style="background:${selected.icon}"></span>` : nothing}
-              <span>${selected ? selected.label : this.placeholder}</span>
+              <span id="cur">${selected ? selected.label : this.placeholder}</span>
             </span>
             <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="var(--ctk-panel-ink, #1a1725)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
               <path d="M6 9l6 6 6-6" />
@@ -227,6 +257,9 @@ export class CtkSelect extends LitElement {
   }
 
   updated(changed: Map<string, unknown>) {
+    if (changed.has('value')) {
+      this.#internals.setFormValue(this.value);
+    }
     if (changed.has('_open')) {
       setPresence(this.renderRoot.querySelector<HTMLElement>('.listbox'), this._open);
     }

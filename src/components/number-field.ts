@@ -2,12 +2,16 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { clamp, snapToStep } from '../number-utils.js';
 import { baseStyles } from '../shared-styles.js';
+import { delegatingShadowRootOptions, hostLabelText, submitOnEnter } from '../form-control.js';
 
 /**
  * `<ctk-number-field>` — a labelled numeric text input with optional `−` /
  * `+` buttons. Typing is allowed freely; the value is clamped to `min` and
  * `max` and snapped to `step` when the field loses focus or Enter is pressed.
  * Set `value` to `null` (or clear the field) for "no value".
+ *
+ * Form-associated: submits `value` under `name`, takes its name from a page
+ * `<label for>`, and Enter commits the value then submits the owning form.
  *
  * @fires ctk-input - detail: `{ value: number | null }`, on every keystroke that parses
  * @fires ctk-change - detail: `{ value: number | null }`, when the committed value changes
@@ -107,10 +111,40 @@ export class CtkNumberField extends LitElement {
   @property({ type: Boolean, reflect: true }) disabled = false;
   /** Hide the `−` / `+` buttons; the field becomes a plain numeric input. */
   @property({ type: Boolean, attribute: 'hide-stepper' }) hideStepper = false;
+  /** Field name submitted with the owning form. */
+  @property() name = '';
 
   @state() private text = '';
+  @state() private _hostLabel = '';
+  @state() private _formDisabled = false;
+
+  static formAssociated = true;
+  static shadowRootOptions = delegatingShadowRootOptions;
 
   #emitted: number | null | undefined = undefined;
+  #internals = this.attachInternals();
+
+  connectedCallback() {
+    super.connectedCallback();
+    queueMicrotask(() => this.#syncLabel());
+  }
+
+  updated(changed: Map<string, unknown>) {
+    super.updated(changed);
+    this.#internals.setFormValue(this.value == null ? null : String(this.value));
+  }
+
+  formResetCallback() {
+    this.value = null;
+  }
+
+  formDisabledCallback(disabled: boolean) {
+    this._formDisabled = disabled;
+  }
+
+  #syncLabel() {
+    this._hostLabel = hostLabelText(this, this.#internals);
+  }
 
   willUpdate(changed: Map<string, unknown>) {
     // Sync the text from outside changes only; while the user is typing,
@@ -124,12 +158,13 @@ export class CtkNumberField extends LitElement {
     const v = this.value;
     const atMin = v != null && this.min != null && v <= this.min;
     const atMax = v != null && this.max != null && v >= this.max;
+    const disabled = this.disabled || this._formDisabled;
     return html`
       ${this.label ? html`<label for="input">${this.label}</label>` : nothing}
       <div class="row">
         ${this.hideStepper
           ? nothing
-          : html`<button type="button" aria-label="Decrease" ?disabled=${this.disabled || atMin} @click=${() => this.#nudge(-1)}>−</button>`}
+          : html`<button type="button" aria-label="Decrease" ?disabled=${disabled || atMin} @click=${() => this.#nudge(-1)}>−</button>`}
         <input
           id="input"
           type="text"
@@ -137,15 +172,17 @@ export class CtkNumberField extends LitElement {
           autocomplete="off"
           .value=${this.text}
           placeholder=${this.placeholder}
-          ?disabled=${this.disabled}
+          ?disabled=${disabled}
+          aria-label=${!this.label && this._hostLabel ? this._hostLabel : nothing}
           aria-describedby=${this.hint ? 'hint' : nothing}
           @input=${this.#onInput}
           @change=${this.#commit}
           @keydown=${this.#onKey}
+          @focus=${this.#syncLabel}
         />
         ${this.hideStepper
           ? nothing
-          : html`<button type="button" aria-label="Increase" ?disabled=${this.disabled || atMax} @click=${() => this.#nudge(1)}>+</button>`}
+          : html`<button type="button" aria-label="Increase" ?disabled=${disabled || atMax} @click=${() => this.#nudge(1)}>+</button>`}
       </div>
       ${this.hint ? html`<span class="hint" id="hint">${this.hint}</span>` : nothing}
     `;
@@ -161,7 +198,9 @@ export class CtkNumberField extends LitElement {
 
   #onKey(e: KeyboardEvent) {
     if (e.key === 'Enter') {
+      if (e.isComposing) return;
       this.#commit();
+      submitOnEnter(e, this.#internals);
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       this.#nudge(e.key === 'ArrowUp' ? 1 : -1);

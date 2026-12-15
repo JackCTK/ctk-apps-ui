@@ -1,4 +1,4 @@
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { playEnter, playExit } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
@@ -70,6 +70,12 @@ export class CtkToast extends LitElement {
   @property({ reflect: true }) variant: CtkToastVariant = 'info';
   /** Milliseconds before auto-dismiss. `0` keeps it until closed by hand. */
   @property({ type: Number }) duration = 4000;
+  /**
+   * Give the toast its own `status` / `alert` role. `showToast()` turns this
+   * off and announces through a page-level live region instead, because a
+   * live region inserted together with its text is often not read out.
+   */
+  @property({ type: Boolean, attribute: false }) announce = true;
 
   #timer?: number;
   #dismissing = false;
@@ -95,7 +101,7 @@ export class CtkToast extends LitElement {
 
   render() {
     return html`
-      <div class="toast" role=${this.variant === 'danger' ? 'alert' : 'status'}>
+      <div class="toast" role=${this.announce ? (this.variant === 'danger' ? 'alert' : 'status') : nothing}>
         <span class="dot"></span>
         <span class="message"><slot></slot></span>
         <button class="close" type="button" aria-label="Dismiss" @click=${this.dismiss}>×</button>
@@ -142,10 +148,51 @@ export function showToast(
   }
   const toast = document.createElement('ctk-toast') as CtkToast;
   toast.variant = options.variant ?? 'info';
+  toast.announce = false;
+  announce(message, toast.variant === 'danger' ? 'assertive' : 'polite');
   if (options.duration !== undefined) toast.duration = options.duration;
   toast.textContent = message;
   region.appendChild(toast);
   return toast;
+}
+
+const liveRegions: Partial<Record<'polite' | 'assertive', HTMLElement>> = {};
+
+function liveRegion(politeness: 'polite' | 'assertive'): HTMLElement {
+  let el = liveRegions[politeness];
+  if (el?.isConnected) return el;
+  el = document.createElement('div');
+  el.className = `ctk-live-region ctk-live-region--${politeness}`;
+  el.setAttribute('role', politeness === 'assertive' ? 'alert' : 'status');
+  el.setAttribute('aria-live', politeness);
+  el.setAttribute('aria-atomic', 'true');
+  Object.assign(el.style, {
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    margin: '-1px',
+    padding: '0',
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
+    border: '0',
+  });
+  document.body.appendChild(el);
+  liveRegions[politeness] = el;
+  return el;
+}
+
+/**
+ * Read `message` out to screen readers through a page-level live region that
+ * stays in the DOM. The text is set a moment after the region exists and is
+ * cleared first, so repeating the same message is announced again.
+ */
+export function announce(message: string, politeness: 'polite' | 'assertive' = 'polite') {
+  const el = liveRegion(politeness);
+  el.textContent = '';
+  window.setTimeout(() => {
+    el.textContent = message;
+  }, 100);
 }
 
 declare global {

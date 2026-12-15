@@ -72,6 +72,10 @@ export class CtkSelect extends LitElement {
       flex: none;
       transition: transform 0.15s ease;
     }
+    .trigger:focus-visible {
+      outline: 3px solid var(--ctk-focus-ring, #5b3fe0);
+      outline-offset: 2px;
+    }
     .trigger[aria-expanded='true'] .arrow {
       transform: rotate(180deg);
     }
@@ -146,7 +150,12 @@ export class CtkSelect extends LitElement {
       font-size: 0.88rem;
       color: var(--ctk-ink, #2b2740);
     }
+    .option:focus-visible {
+      outline: 2px solid var(--ctk-focus-ring, #5b3fe0);
+      outline-offset: -2px;
+    }
     .option:hover,
+    .option:focus,
     .option.active {
       background: var(--ctk-accent-soft, #efe9ff);
     }
@@ -157,7 +166,7 @@ export class CtkSelect extends LitElement {
       content: '✓';
       margin-left: auto;
       padding-left: 8px;
-      color: var(--accent, var(--ctk-accent, #7c5cff));
+      color: var(--ctk-accent-ink, #5b3fe0);
       font-weight: 700;
       flex: none;
     }
@@ -220,8 +229,10 @@ export class CtkSelect extends LitElement {
             class="trigger"
             aria-haspopup="listbox"
             aria-expanded=${this._open}
+            aria-controls="listbox"
             aria-labelledby=${this.label || this._hostLabel ? 'lbl cur' : 'cur'}
             @click=${this.#toggle}
+            @keydown=${this.#onTriggerKeydown}
             @focus=${this.#syncLabel}
           >
             <span class="current ${selected ? '' : 'placeholder'}">
@@ -233,13 +244,19 @@ export class CtkSelect extends LitElement {
             </svg>
           </button>
           <div class="panel-shadow" aria-hidden="true"></div>
-          <ul class="listbox" role="listbox" hidden>
+          <ul
+            id="listbox"
+            class="listbox"
+            role="listbox"
+            aria-labelledby=${this.label || this._hostLabel ? 'lbl' : nothing}
+            hidden
+          >
             ${this.options.map(
               (opt) => html`
                 <li
                   class="option"
                   role="option"
-                  tabindex="0"
+                  tabindex="-1"
                   aria-selected=${opt.value === this.value}
                   @click=${(e: Event) => this.#choose(e, opt)}
                   @keydown=${(e: KeyboardEvent) => this.#onOptionKeydown(e, opt)}
@@ -267,28 +284,84 @@ export class CtkSelect extends LitElement {
 
   #toggle(e: Event) {
     e.stopPropagation();
-    this._open = !this._open;
+    if (this._open) this.#close(false);
+    else void this.#openAndFocus();
   }
 
   #choose(e: Event, opt: CtkSelectOption) {
     e.stopPropagation();
     this.value = opt.value;
-    this._open = false;
+    this.#close(true);
     this.dispatchEvent(new CustomEvent('ctk-change', { detail: { value: this.value }, bubbles: true, composed: true }));
   }
 
+  #optionEls() {
+    return Array.from(this.renderRoot.querySelectorAll<HTMLElement>('.option'));
+  }
+
+  /** Open the list and move focus to the selected option (or the first / last one). */
+  async #openAndFocus(edge: 'first' | 'last' | 'selected' = 'selected') {
+    this._open = true;
+    await this.updateComplete;
+    const els = this.#optionEls();
+    if (!els.length) return;
+    const sel = this.options.findIndex((o) => o.value === this.value);
+    const idx = edge === 'last' ? els.length - 1 : edge === 'first' || sel < 0 ? 0 : sel;
+    els[idx]?.focus();
+  }
+
+  #close(returnFocus: boolean) {
+    this._open = false;
+    if (returnFocus) this.renderRoot.querySelector<HTMLElement>('.trigger')?.focus();
+  }
+
+  /** Listbox pattern: arrows / Enter / Space open the list from the trigger. */
+  #onTriggerKeydown(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      void this.#openAndFocus(this._open ? (e.key === 'ArrowUp' ? 'last' : 'first') : 'selected');
+    } else if (e.key === 'Escape' && this._open) {
+      e.preventDefault();
+      this.#close(true);
+    }
+  }
+
   #onOptionKeydown(e: KeyboardEvent, opt: CtkSelectOption) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      this.#choose(e, opt);
-    } else if (e.key === 'Escape') {
-      this._open = false;
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const idx = this.options.indexOf(opt);
-      const nextIdx = e.key === 'ArrowDown' ? idx + 1 : idx - 1;
-      const next = this.shadowRoot?.querySelectorAll('.option')[nextIdx] as HTMLElement | undefined;
-      next?.focus();
+    const els = this.#optionEls();
+    const idx = this.options.indexOf(opt);
+    const focusAt = (i: number) => els[Math.max(0, Math.min(els.length - 1, i))]?.focus();
+    switch (e.key) {
+      case 'Enter':
+      case ' ':
+        e.preventDefault();
+        this.#choose(e, opt);
+        break;
+      case 'Escape':
+        e.preventDefault();
+        e.stopPropagation(); // don't also close a surrounding dialog
+        this.#close(true);
+        break;
+      case 'Tab':
+        this.#close(false);
+        break;
+      case 'ArrowDown':
+      case 'ArrowUp':
+        e.preventDefault();
+        focusAt(e.key === 'ArrowDown' ? idx + 1 : idx - 1);
+        break;
+      case 'Home':
+      case 'End':
+        e.preventDefault();
+        focusAt(e.key === 'Home' ? 0 : els.length - 1);
+        break;
+      default:
+        // Type-ahead: jump to the next option starting with the typed character.
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const ch = e.key.toLocaleLowerCase();
+          const order = [...this.options.slice(idx + 1), ...this.options.slice(0, idx + 1)];
+          const hit = order.find((o) => o.label.toLocaleLowerCase().startsWith(ch));
+          if (hit) focusAt(this.options.indexOf(hit));
+        }
     }
   }
 

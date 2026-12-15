@@ -53,6 +53,10 @@ export class CtkCard extends LitElement {
     .wrap:hover .shadow {
       transform: translate(15px, 15px);
     }
+    a.card:focus-visible {
+      outline: 3px solid var(--ctk-focus-ring, #5b3fe0);
+      outline-offset: 3px;
+    }
     .wrap:hover .card {
       transform: translate(-5px, -7px);
     }

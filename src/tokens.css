@@ -18,6 +18,12 @@
 
   --ctk-accent: #7c5cff;
   --ctk-accent-soft: #efe9ff;
+  /* Accent for text and icons on --ctk-bg / --ctk-bg-soft (>= 4.5:1). */
+  --ctk-accent-ink: #5b3fe0;
+  /* Accent fill behind white text, e.g. primary buttons (>= 4.5:1 with #fff). */
+  --ctk-accent-strong: #6a47f0;
+  /* Keyboard focus outline. */
+  --ctk-focus-ring: #5b3fe0;
   --ctk-danger: #ff5a7a;
   --ctk-danger-soft: #ffe7ec;
 
@@ -45,6 +51,8 @@
   --ctk-panel-ink-tint: rgba(243, 241, 251, 0.14);
   --ctk-dot-color: rgba(243, 241, 251, 0.4);
   --ctk-accent-soft: rgba(124, 92, 255, 0.18);
+  --ctk-accent-ink: #a08cff;
+  --ctk-focus-ring: #b8a6ff;
   --ctk-danger-soft: rgba(255, 90, 122, 0.18);
 }
 
@@ -58,6 +66,8 @@
     --ctk-panel-ink-tint: rgba(243, 241, 251, 0.14);
     --ctk-dot-color: rgba(243, 241, 251, 0.4);
     --ctk-accent-soft: rgba(124, 92, 255, 0.18);
+    --ctk-accent-ink: #a08cff;
+    --ctk-focus-ring: #b8a6ff;
     --ctk-danger-soft: rgba(255, 90, 122, 0.18);
   }
 }

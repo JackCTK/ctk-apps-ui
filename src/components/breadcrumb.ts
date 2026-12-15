@@ -49,7 +49,7 @@ export class CtkBreadcrumb extends LitElement {
       color: var(--ctk-ink-soft, #5c5675);
     }
     a {
-      color: var(--ctk-accent, #7c5cff);
+      color: var(--ctk-accent-ink, #5b3fe0);
       font-weight: 600;
       text-decoration: none;
       border-bottom: 2px solid transparent;

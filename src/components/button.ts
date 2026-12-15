@@ -44,11 +44,15 @@ export class CtkButton extends LitElement {
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: #ffffff;
-      background: var(--accent, var(--ctk-accent, #7c5cff));
+      background: var(--accent, var(--ctk-accent-strong, #6a47f0));
       border: 2.5px solid var(--ctk-panel-ink, #1a1725);
       border-radius: var(--ctk-radius-pill, 999px);
       padding: 7px 14px;
       cursor: pointer;
+    }
+    button:focus-visible {
+      outline: 3px solid var(--ctk-focus-ring, #5b3fe0);
+      outline-offset: 2px;
     }
     button:disabled {
       opacity: 0.5;

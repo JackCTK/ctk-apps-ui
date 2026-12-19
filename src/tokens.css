@@ -1,31 +1,43 @@
 /*
   CTK Apps design tokens.
-  Import this once at your app root (see README "Theming") so the dark-theme
-  override block below is in scope. Every component also ships hard-coded
-  fallback values for each var(), so the components still render correctly
-  in light mode even if you skip this import entirely — importing it only
-  buys you dark mode + the ability to re-theme by overriding these vars.
+  Import this once at your app root (see README "Theming"). Every component
+  also ships hard-coded fallback values for each var(), so the components
+  still render correctly in light mode even if you skip this import entirely.
+  Importing it buys you dark mode + the ability to re-theme by overriding
+  these vars.
+
+  How theming works:
+  - `color-scheme` on the root tells the browser which schemes the page
+    supports, so native UI (scrollbars, form controls, the canvas behind the
+    page) follows the theme too.
+  - Each color token is `light-dark(<light>, <dark>)`. It resolves against the
+    `color-scheme` of the element that uses it, so the system preference,
+    `data-ctk-theme` on <html>, or `data-ctk-theme` on any ancestor all just
+    work by changing `color-scheme`.
 */
 
 :root {
-  --ctk-bg: #f6f3ee;
-  --ctk-bg-soft: #ffffff;
-  --ctk-ink: #2b2740;
-  --ctk-ink-soft: #5c5675;
-  --ctk-panel-ink: #1a1725;
-  --ctk-panel-ink-tint: rgba(26, 23, 37, 0.1);
-  --ctk-dot-color: rgba(26, 23, 37, 0.55);
+  /* Follow the OS preference unless data-ctk-theme pins a scheme. */
+  color-scheme: light dark;
+
+  --ctk-bg: light-dark(#f6f3ee, #19172a);
+  --ctk-bg-soft: light-dark(#ffffff, #221f38);
+  --ctk-ink: light-dark(#2b2740, #f3f1fb);
+  --ctk-ink-soft: light-dark(#5c5675, #b7b1d6);
+  --ctk-panel-ink: light-dark(#1a1725, #f3f1fb);
+  --ctk-panel-ink-tint: light-dark(rgba(26, 23, 37, 0.1), rgba(243, 241, 251, 0.14));
+  --ctk-dot-color: light-dark(rgba(26, 23, 37, 0.55), rgba(243, 241, 251, 0.4));
 
   --ctk-accent: #7c5cff;
-  --ctk-accent-soft: #efe9ff;
+  --ctk-accent-soft: light-dark(#efe9ff, rgba(124, 92, 255, 0.18));
   /* Accent for text and icons on --ctk-bg / --ctk-bg-soft (>= 4.5:1). */
-  --ctk-accent-ink: #5b3fe0;
+  --ctk-accent-ink: light-dark(#5b3fe0, #a08cff);
   /* Accent fill behind white text, e.g. primary buttons (>= 4.5:1 with #fff). */
   --ctk-accent-strong: #6a47f0;
   /* Keyboard focus outline. */
-  --ctk-focus-ring: #5b3fe0;
+  --ctk-focus-ring: light-dark(#5b3fe0, #b8a6ff);
   --ctk-danger: #ff5a7a;
-  --ctk-danger-soft: #ffe7ec;
+  --ctk-danger-soft: light-dark(#ffe7ec, rgba(255, 90, 122, 0.18));
 
   --ctk-font-display: 'Bangers', 'Kanit', sans-serif;
   --ctk-font-body: 'Poppins', 'Kanit', 'Noto Sans Thai', 'Segoe UI', system-ui, sans-serif;
@@ -42,32 +54,10 @@
   --ctk-motion-ease-exit: ease-in;
 }
 
-[data-ctk-theme='dark'] {
-  --ctk-bg: #19172a;
-  --ctk-bg-soft: #221f38;
-  --ctk-ink: #f3f1fb;
-  --ctk-ink-soft: #b7b1d6;
-  --ctk-panel-ink: #f3f1fb;
-  --ctk-panel-ink-tint: rgba(243, 241, 251, 0.14);
-  --ctk-dot-color: rgba(243, 241, 251, 0.4);
-  --ctk-accent-soft: rgba(124, 92, 255, 0.18);
-  --ctk-accent-ink: #a08cff;
-  --ctk-focus-ring: #b8a6ff;
-  --ctk-danger-soft: rgba(255, 90, 122, 0.18);
+/* Explicit override, on <html> or any ancestor (e.g. an isolated preview). */
+[data-ctk-theme='light'] {
+  color-scheme: light;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-ctk-theme='light']) {
-    --ctk-bg: #19172a;
-    --ctk-bg-soft: #221f38;
-    --ctk-ink: #f3f1fb;
-    --ctk-ink-soft: #b7b1d6;
-    --ctk-panel-ink: #f3f1fb;
-    --ctk-panel-ink-tint: rgba(243, 241, 251, 0.14);
-    --ctk-dot-color: rgba(243, 241, 251, 0.4);
-    --ctk-accent-soft: rgba(124, 92, 255, 0.18);
-    --ctk-accent-ink: #a08cff;
-    --ctk-focus-ring: #b8a6ff;
-    --ctk-danger-soft: rgba(255, 90, 122, 0.18);
-  }
+[data-ctk-theme='dark'] {
+  color-scheme: dark;
 }

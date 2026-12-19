@@ -97,6 +97,7 @@ export class CtkCheckbox extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this.#defaultChecked ??= this.hasAttribute('checked');
     this.addEventListener('click', this.#onHostClick);
     queueMicrotask(() => this.#syncLabel());
   }
@@ -138,8 +139,14 @@ export class CtkCheckbox extends LitElement {
     else this.#internals.setValidity(input.validity, input.validationMessage, input);
   }
 
+  /**
+   * `checked` reflects to the attribute, so the attribute no longer holds the
+   * markup default once the user toggles. Remember it on first connect.
+   */
+  #defaultChecked: boolean | null = null;
+
   formResetCallback() {
-    this.checked = this.hasAttribute('checked');
+    this.checked = this.#defaultChecked ?? false;
   }
 
   formDisabledCallback(disabled: boolean) {

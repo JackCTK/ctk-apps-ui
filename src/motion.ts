@@ -11,6 +11,8 @@
  *
  * Elements stay in the DOM and are shown or hidden with the `hidden`
  * attribute, because a hidden element can wait for its exit animation.
+ * A `<dialog>` is opened with `showModal()` instead, and an element with a
+ * `popover` attribute is also put in the top layer with `showPopover()`.
  */
 
 export const ENTER_MS = 200;
@@ -47,35 +49,94 @@ export const SLIDE_EASING = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 export type PresenceVariant = 'pop' | 'slide-left' | 'fade';
 
 const running = new WeakMap<HTMLElement, Animation>();
+const runningBackdrop = new WeakMap<HTMLElement, Animation>();
+
+/** Whether this browser supports the `popover` attribute. */
+export const supportsPopover = (): boolean =>
+  typeof HTMLElement !== 'undefined' && Object.prototype.hasOwnProperty.call(HTMLElement.prototype, 'popover');
+
+function isDialog(el: HTMLElement): el is HTMLDialogElement {
+  return typeof HTMLDialogElement !== 'undefined' && el instanceof HTMLDialogElement;
+}
+
+function usesPopover(el: HTMLElement): boolean {
+  return el.hasAttribute('popover') && supportsPopover();
+}
+
+function isPopoverOpen(el: HTMLElement): boolean {
+  try {
+    return el.matches(':popover-open');
+  } catch {
+    return false;
+  }
+}
+
+function showEl(el: HTMLElement) {
+  if (isDialog(el)) {
+    if (!el.open) el.showModal();
+    return;
+  }
+  el.hidden = false;
+  if (usesPopover(el) && !isPopoverOpen(el)) el.showPopover();
+}
+
+function hideEl(el: HTMLElement) {
+  if (isDialog(el)) {
+    if (el.open) el.close();
+    return;
+  }
+  el.hidden = true;
+  if (usesPopover(el) && isPopoverOpen(el)) el.hidePopover();
+}
+
+function isShown(el: HTMLElement): boolean {
+  return isDialog(el) ? el.open : !el.hidden;
+}
 
 /**
  * Shows or hides an element with the given variant. The element must carry the
  * `hidden` attribute in its markup (so it starts hidden) and must not bind
  * `hidden` through Lit, or Lit will hide it before the exit can play.
+ *
+ * - A `<dialog>` (no `hidden` needed) opens as a modal, so the browser makes
+ *   the page inert, contains focus and draws `::backdrop`, which fades too.
+ * - An element with `popover` also goes into the top layer, above modals and
+ *   clipping ancestors. Without popover support it is only unhidden.
  */
 export function setPresence(el: HTMLElement | null | undefined, open: boolean, variant: PresenceVariant = 'pop'): void {
   if (!el) return;
   running.get(el)?.cancel();
   running.delete(el);
+  runningBackdrop.get(el)?.cancel();
+  runningBackdrop.delete(el);
   const reduced = prefersReducedMotion();
   const inFrames = reduced || variant === 'fade' ? FADE_IN : variant === 'slide-left' ? SLIDE_LEFT_IN : POP_IN;
   const outFrames = reduced || variant === 'fade' ? FADE_OUT : variant === 'slide-left' ? SLIDE_LEFT_OUT : POP_OUT;
   const easeIn = reduced ? 'linear' : variant === 'slide-left' ? SLIDE_EASING : POP_EASING;
   const easeOut = variant === 'slide-left' && !reduced ? 'ease-in' : EXIT_EASING;
+  const dialog = isDialog(el);
 
   if (open) {
-    el.hidden = false;
+    showEl(el);
     running.set(el, el.animate(inFrames, { duration: ENTER_MS, easing: easeIn }));
+    if (dialog) {
+      runningBackdrop.set(el, el.animate(FADE_IN, { duration: ENTER_MS, easing: 'ease-out', pseudoElement: '::backdrop' }));
+    }
     return;
   }
 
-  if (el.hidden) return;
+  if (!isShown(el)) return;
   const anim = el.animate(outFrames, { duration: EXIT_MS, easing: easeOut, fill: 'forwards' });
   running.set(el, anim);
+  if (dialog) {
+    runningBackdrop.set(el, el.animate(FADE_OUT, { duration: EXIT_MS, easing: 'ease-in', fill: 'forwards', pseudoElement: '::backdrop' }));
+  }
   anim.onfinish = () => {
     running.delete(el);
+    hideEl(el);
     anim.cancel();
-    el.hidden = true;
+    runningBackdrop.get(el)?.cancel();
+    runningBackdrop.delete(el);
   };
 }
 

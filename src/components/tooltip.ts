@@ -1,5 +1,7 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { Anchor, anchoredStyles } from '../anchor.js';
+import { setPresence } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
 
 export type CtkTooltipPlacement = 'top' | 'bottom';
@@ -17,16 +19,20 @@ export type CtkTooltipPlacement = 'top' | 'bottom';
 export class CtkTooltip extends LitElement {
   static styles = css`
     ${baseStyles}
+    ${anchoredStyles}
     :host {
       display: inline-block;
-      position: relative;
       max-width: 100%;
       font-family: var(--ctk-font-body, 'Poppins', sans-serif);
     }
+    [hidden] {
+      display: none !important;
+    }
+    .target {
+      display: inline-block;
+      max-width: 100%;
+    }
     .bubble {
-      position: absolute;
-      left: 50%;
-      transform: translate(-50%, 0);
       width: max-content;
       max-width: min(240px, 70vw);
       padding: 6px 10px;
@@ -40,45 +46,6 @@ export class CtkTooltip extends LitElement {
       text-align: center;
       white-space: normal;
       pointer-events: none;
-      opacity: 0;
-      visibility: hidden;
-      transform: translate(-50%, 4px) scale(0.92);
-      transition:
-        opacity var(--ctk-motion-exit, 140ms) ease-in,
-        transform var(--ctk-motion-exit, 140ms) ease-in,
-        visibility var(--ctk-motion-exit, 140ms);
-      z-index: 200;
-    }
-    .bubble.top {
-      transform: translate(-50%, -4px) scale(0.92);
-    }
-    .bubble.show {
-      opacity: 1;
-      visibility: visible;
-      transform: translate(-50%, 0) scale(1);
-      transition:
-        opacity var(--ctk-motion-enter, 200ms) ease-out,
-        transform var(--ctk-motion-enter, 200ms) var(--ctk-motion-ease-pop, cubic-bezier(0.34, 1.56, 0.64, 1)),
-        visibility 0s;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .bubble,
-      .bubble.top,
-      .bubble.show {
-        transform: translate(-50%, 0);
-        transition: opacity var(--ctk-motion-enter, 200ms) linear, visibility 0s;
-      }
-    }
-    :host([placement='top']) .bubble,
-    .bubble.top {
-      bottom: calc(100% + 8px);
-    }
-    .bubble.bottom {
-      top: calc(100% + 8px);
-    }
-    .bubble.show {
-      opacity: 1;
-      visibility: visible;
     }
   `;
 
@@ -107,6 +74,31 @@ export class CtkTooltip extends LitElement {
     this.removeEventListener('focusout', this.#hide);
     this.removeEventListener('keydown', this.#onKey);
     window.clearTimeout(this.#timer);
+    this.#anchor?.closed();
+  }
+
+  #anchor?: Anchor;
+
+  firstUpdated() {
+    this.#connectAnchor();
+  }
+
+  #connectAnchor() {
+    this.#anchor?.closed();
+    this.#anchor = new Anchor({ placement: this.placement, gap: 8 });
+    this.#anchor.connect(
+      this.renderRoot.querySelector<HTMLElement>('.target'),
+      this.renderRoot.querySelector<HTMLElement>('.bubble'),
+    );
+  }
+
+  updated(changed: Map<string, unknown>) {
+    if (changed.has('placement') && changed.get('placement') !== undefined) this.#connectAnchor();
+    if (changed.has('visible')) {
+      setPresence(this.renderRoot.querySelector<HTMLElement>('.bubble'), this.visible);
+      if (this.visible) this.#anchor?.opened();
+      else this.#anchor?.closed();
+    }
   }
 
   #show = () => {
@@ -125,8 +117,8 @@ export class CtkTooltip extends LitElement {
 
   render() {
     return html`
-      <slot aria-describedby=${this.#id}></slot>
-      <span id=${this.#id} role="tooltip" class="bubble ${this.placement} ${this.visible ? 'show' : ''}">
+      <span class="target"><slot aria-describedby=${this.#id}></slot></span>
+      <span id=${this.#id} role="tooltip" class="bubble anchored place-${this.placement}" popover="manual" hidden>
         ${this.text}
       </span>
     `;

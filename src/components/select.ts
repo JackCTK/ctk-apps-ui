@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { Anchor, anchoredStyles } from '../anchor.js';
 import { setPresence } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
 import { delegatingShadowRootOptions, hostLabelText } from '../form-control.js';
@@ -25,6 +26,7 @@ export interface CtkSelectOption {
 export class CtkSelect extends LitElement {
   static styles = css`
     ${baseStyles}
+    ${anchoredStyles}
     :host {
       display: block;
       font-family: var(--ctk-font-body, 'Poppins', sans-serif);
@@ -45,9 +47,6 @@ export class CtkSelect extends LitElement {
     .hint {
       font-size: 0.74rem;
       color: var(--ctk-ink-soft, #5c5675);
-    }
-    .cselect {
-      position: relative;
     }
     .trigger {
       all: unset;
@@ -75,6 +74,10 @@ export class CtkSelect extends LitElement {
     .trigger:focus-visible {
       outline: 3px solid var(--ctk-focus-ring, #5b3fe0);
       outline-offset: 2px;
+    }
+    .trigger:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
     .trigger[aria-expanded='true'] .arrow {
       transform: rotate(180deg);
@@ -106,22 +109,6 @@ export class CtkSelect extends LitElement {
       background-size: cover;
       background-position: center;
     }
-    .panel-shadow {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: calc(100% + 10px);
-      height: 0;
-    }
-    .panel-shadow::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      transform: translate(5px, 5px);
-      background-image: radial-gradient(var(--ctk-dot-color, rgba(26, 23, 37, 0.55)) 1.2px, transparent 1.4px);
-      background-size: 5px 5px;
-      border-radius: 6px;
-    }
     [hidden] {
       display: none !important;
     }
@@ -129,11 +116,6 @@ export class CtkSelect extends LitElement {
       list-style: none;
       margin: 0;
       padding: 6px;
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: calc(100% + 10px);
-      z-index: 30;
       background: var(--ctk-bg-soft, #ffffff);
       border: 2.5px solid var(--ctk-panel-ink, #1a1725);
       border-radius: 4px;
@@ -191,13 +173,19 @@ export class CtkSelect extends LitElement {
   /** Field name submitted with the owning form. */
   @property() name = '';
 
+  @property({ type: Boolean, reflect: true }) disabled = false;
+
   @state() private _open = false;
   @state() private _hostLabel = '';
+  @state() private _formDisabled = false;
+  /** Value at first render, restored on form reset when no `value` attribute was set. */
+  #defaultValue: string | null = null;
 
   static formAssociated = true;
   static shadowRootOptions = delegatingShadowRootOptions;
 
   #internals = this.attachInternals();
+  #anchor = new Anchor({ placement: 'bottom-start', gap: 10, matchWidth: true });
 
   connectedCallback() {
     super.connectedCallback();
@@ -209,8 +197,16 @@ export class CtkSelect extends LitElement {
     this._hostLabel = hostLabelText(this, this.#internals);
   }
 
+  firstUpdated() {
+    this.#anchor.connect(
+      this.renderRoot.querySelector<HTMLElement>('.trigger'),
+      this.renderRoot.querySelector<HTMLElement>('.listbox'),
+    );
+  }
+
   disconnectedCallback() {
     document.removeEventListener('click', this.#onDocClick);
+    this.#anchor.closed();
     super.disconnectedCallback();
   }
 
@@ -231,6 +227,7 @@ export class CtkSelect extends LitElement {
             aria-expanded=${this._open}
             aria-controls="listbox"
             aria-labelledby=${this.label || this._hostLabel ? 'lbl cur' : 'cur'}
+            ?disabled=${this.disabled || this._formDisabled}
             @click=${this.#toggle}
             @keydown=${this.#onTriggerKeydown}
             @focus=${this.#syncLabel}
@@ -243,11 +240,11 @@ export class CtkSelect extends LitElement {
               <path d="M6 9l6 6 6-6" />
             </svg>
           </button>
-          <div class="panel-shadow" aria-hidden="true"></div>
           <ul
             id="listbox"
-            class="listbox"
+            class="listbox anchored scrolls match-width place-bottom-start"
             role="listbox"
+            popover="manual"
             aria-labelledby=${this.label || this._hostLabel ? 'lbl' : nothing}
             hidden
           >
@@ -274,16 +271,35 @@ export class CtkSelect extends LitElement {
   }
 
   updated(changed: Map<string, unknown>) {
+    if (this.#defaultValue === null) this.#defaultValue = this.value;
     if (changed.has('value')) {
       this.#internals.setFormValue(this.value);
     }
+    if ((changed.has('disabled') || changed.has('_formDisabled')) && (this.disabled || this._formDisabled)) {
+      this._open = false;
+    }
     if (changed.has('_open')) {
       setPresence(this.renderRoot.querySelector<HTMLElement>('.listbox'), this._open);
+      if (this._open) this.#anchor.opened();
+      else this.#anchor.closed();
     }
+  }
+
+  formResetCallback() {
+    this.value = this.getAttribute('value') ?? this.#defaultValue ?? '';
+  }
+
+  formDisabledCallback(disabled: boolean) {
+    this._formDisabled = disabled;
+  }
+
+  formStateRestoreCallback(state: string | File | FormData | null) {
+    if (typeof state === 'string') this.value = state;
   }
 
   #toggle(e: Event) {
     e.stopPropagation();
+    if (this.disabled || this._formDisabled) return;
     if (this._open) this.#close(false);
     else void this.#openAndFocus();
   }

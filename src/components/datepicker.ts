@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { Anchor, anchoredStyles } from '../anchor.js';
 import { setPresence } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
 
@@ -41,6 +42,7 @@ function fmtShort(d: Date) {
 export class CtkDatepicker extends LitElement {
   static styles = css`
     ${baseStyles}
+    ${anchoredStyles}
     [hidden] {
       display: none !important;
     }
@@ -70,9 +72,6 @@ export class CtkDatepicker extends LitElement {
     .hint {
       font-size: 0.74rem;
       color: var(--ctk-ink-soft, #5c5675);
-    }
-    .dp {
-      position: relative;
     }
     .trigger {
       all: unset;
@@ -107,27 +106,7 @@ export class CtkDatepicker extends LitElement {
       color: var(--ctk-ink-soft, #5c5675);
       font-style: italic;
     }
-    .panel-shadow {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: calc(100% + 10px);
-      height: 0;
-    }
-    .panel-shadow::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      transform: translate(5px, 5px);
-      background-image: radial-gradient(var(--ctk-dot-color, rgba(26, 23, 37, 0.55)) 1.2px, transparent 1.4px);
-      background-size: 5px 5px;
-      border-radius: 6px;
-    }
     .popup {
-      position: absolute;
-      left: 0;
-      top: calc(100% + 10px);
-      z-index: 30;
       width: 290px;
       max-width: min(290px, calc(100vw - 32px));
       background: var(--ctk-bg-soft, #ffffff);
@@ -290,10 +269,30 @@ export class CtkDatepicker extends LitElement {
   @state() private _viewYear = new Date().getFullYear();
   @state() private _viewMonth = new Date().getMonth();
 
+  #anchor = new Anchor({ placement: 'bottom-start', gap: 10 });
+
+  firstUpdated() {
+    this.#anchor.connect(
+      this.renderRoot.querySelector<HTMLElement>('.trigger'),
+      this.renderRoot.querySelector<HTMLElement>('.popup'),
+    );
+  }
+
   updated(changed: Map<string, unknown>) {
     if (changed.has('_open')) {
       setPresence(this.renderRoot.querySelector<HTMLElement>('.popup'), this._open);
+      if (this._open) this.#anchor.opened();
+      else this.#anchor.closed();
     }
+  }
+
+  /** Escape closes the calendar and puts focus back on the trigger. */
+  #onPopupKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation(); // don't also close a surrounding dialog
+    this.#close();
+    this.renderRoot.querySelector<HTMLElement>('.trigger')?.focus();
   }
 
   connectedCallback() {
@@ -303,6 +302,7 @@ export class CtkDatepicker extends LitElement {
 
   disconnectedCallback() {
     document.removeEventListener('click', this.#onDocClick);
+    this.#anchor.closed();
     super.disconnectedCallback();
   }
 
@@ -335,7 +335,6 @@ export class CtkDatepicker extends LitElement {
               <path d="M6 9l6 6 6-6" />
             </svg>
           </button>
-          <div class="panel-shadow" aria-hidden="true"></div>
           ${this.#renderPopup()}
         </div>
         ${this.hint ? html`<span class="hint">${this.hint}</span>` : null}
@@ -347,7 +346,7 @@ export class CtkDatepicker extends LitElement {
     const cells = this.#buildGrid();
     const canApply = this.mode === 'single' ? !!this._draftStart : !!(this._draftStart && this._draftEnd);
     return html`
-      <div class="popup" role="dialog" hidden>
+      <div class="popup anchored place-bottom-start" role="dialog" aria-label="Choose date" popover="manual" hidden @keydown=${this.#onPopupKeydown}>
         <div class="head">
           <button type="button" class="nav" aria-label="Previous month" @click=${() => this.#changeMonth(-1)}>
             <svg viewBox="0 0 24 24" fill="none" stroke="var(--ctk-panel-ink, #1a1725)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6" /></svg>

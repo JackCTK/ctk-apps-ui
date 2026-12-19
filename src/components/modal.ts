@@ -1,6 +1,5 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
-import { lockScroll, unlockScroll } from '../scroll-lock.js';
 import { baseStyles } from '../shared-styles.js';
 
 /**
@@ -33,8 +32,17 @@ export class CtkModal extends LitElement {
       overflow-y: auto;
       box-shadow: 6px 6px 0 var(--ctk-panel-ink, #1a1725);
     }
+    /* Keep scroll gestures from reaching the page behind the modal, both
+       inside the dialog and over the backdrop (::backdrop must be a scroll
+       container for overscroll-behavior to apply). No overflow lock on <html>,
+       so the page keeps its scrollbar, position and sticky elements. */
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
     dialog::backdrop {
       background: rgba(26, 23, 37, 0.55);
+      overflow: hidden;
+      overscroll-behavior: contain;
     }
     /* The native <dialog> is removed from the top layer on close(), so the
        exit runs first (class .closing) and close() is called when it ends. */
@@ -142,7 +150,6 @@ export class CtkModal extends LitElement {
     if (this.open && !this.dialog.open) {
       this.dialog.classList.remove('closing');
       this.dialog.showModal();
-      this.#setScrollLock(true);
     } else if (!this.open && this.dialog.open) {
       this.#animateClose();
     }
@@ -182,21 +189,6 @@ export class CtkModal extends LitElement {
     this.#close();
   }
 
-  #scrollLocked = false;
-
-  #setScrollLock(on: boolean) {
-    if (on === this.#scrollLocked) return;
-    this.#scrollLocked = on;
-    if (on) lockScroll();
-    else unlockScroll();
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    // A modal removed while open must still release the page.
-    this.#setScrollLock(false);
-  }
-
   #animateClose() {
     const dialog = this.dialog;
     let done = false;
@@ -210,7 +202,6 @@ export class CtkModal extends LitElement {
       dialog.removeEventListener('animationend', onEnd);
       dialog.classList.remove('closing');
       dialog.close();
-      this.#setScrollLock(false);
     };
     dialog.classList.add('closing');
     dialog.addEventListener('animationend', onEnd);

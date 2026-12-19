@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { clamp, snapToStep } from '../number-utils.js';
 import { baseStyles } from '../shared-styles.js';
-import { delegatingShadowRootOptions, hostLabelText, submitOnEnter } from '../form-control.js';
+import { delegatingShadowRootOptions, hostLabelText, submitOnEnter, rerenderAfterUpdate } from '../form-control.js';
 
 /**
  * `<ctk-number-field>` — a labelled numeric text input with optional `−` /
@@ -140,6 +140,7 @@ export class CtkNumberField extends LitElement {
 
   formDisabledCallback(disabled: boolean) {
     this._formDisabled = disabled;
+    rerenderAfterUpdate(this);
   }
 
   #syncLabel() {

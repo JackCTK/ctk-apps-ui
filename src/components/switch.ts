@@ -1,6 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { delegatingShadowRootOptions } from '../form-control.js';
+import { delegatingShadowRootOptions, rerenderAfterUpdate } from '../form-control.js';
 import { baseStyles } from '../shared-styles.js';
 
 /**
@@ -104,6 +104,7 @@ export class CtkSwitch extends LitElement {
 
   formDisabledCallback(disabled: boolean) {
     this._formDisabled = disabled;
+    rerenderAfterUpdate(this);
   }
 
   formStateRestoreCallback(state: string | File | FormData | null) {

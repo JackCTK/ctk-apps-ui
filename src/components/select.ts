@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { Anchor, anchoredStyles } from '../anchor.js';
 import { setPresence } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
-import { delegatingShadowRootOptions, hostLabelText } from '../form-control.js';
+import { delegatingShadowRootOptions, hostLabelText, rerenderAfterUpdate } from '../form-control.js';
 
 export interface CtkSelectOption {
   value: string;
@@ -291,6 +291,7 @@ export class CtkSelect extends LitElement {
 
   formDisabledCallback(disabled: boolean) {
     this._formDisabled = disabled;
+    rerenderAfterUpdate(this);
   }
 
   formStateRestoreCallback(state: string | File | FormData | null) {

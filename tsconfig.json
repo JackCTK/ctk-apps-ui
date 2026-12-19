@@ -8,6 +8,7 @@
     "declarationDir": "dist",
     "emitDeclarationOnly": true,
     "outDir": "dist",
+    "rootDir": "src",
     "strict": true,
     "useDefineForClassFields": false,
     "experimentalDecorators": true,

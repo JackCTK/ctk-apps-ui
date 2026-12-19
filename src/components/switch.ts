@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
+import { delegatingShadowRootOptions } from '../form-control.js';
 import { baseStyles } from '../shared-styles.js';
 
 /**
@@ -67,9 +68,47 @@ export class CtkSwitch extends LitElement {
     }
   `;
 
+  static formAssociated = true;
+  static shadowRootOptions = delegatingShadowRootOptions;
+
   @property() label = '';
   @property({ type: Boolean, reflect: true }) checked = false;
   @property({ type: Boolean, reflect: true }) disabled = false;
+  /** Field name submitted with the owning form. */
+  @property() name = '';
+  /** Submitted value when on. */
+  @property() value = 'on';
+
+  @state() private _formDisabled = false;
+
+  #internals = this.attachInternals();
+
+  updated() {
+    this.#internals.setFormValue(this.checked ? this.value : null, this.checked ? 'on' : 'off');
+  }
+
+  /**
+   * `checked` reflects to the attribute, so the attribute no longer holds the
+   * markup default once the user toggles. Remember it on first connect.
+   */
+  #defaultChecked: boolean | null = null;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.#defaultChecked ??= this.hasAttribute('checked');
+  }
+
+  formResetCallback() {
+    this.checked = this.#defaultChecked ?? false;
+  }
+
+  formDisabledCallback(disabled: boolean) {
+    this._formDisabled = disabled;
+  }
+
+  formStateRestoreCallback(state: string | File | FormData | null) {
+    this.checked = state === 'on';
+  }
 
   render() {
     return html`
@@ -77,7 +116,7 @@ export class CtkSwitch extends LitElement {
         type="button"
         role="switch"
         aria-checked=${this.checked ? 'true' : 'false'}
-        ?disabled=${this.disabled}
+        ?disabled=${this.disabled || this._formDisabled}
         @click=${this.#toggle}
       >
         <span class="track"><span class="thumb"></span></span>
@@ -87,7 +126,7 @@ export class CtkSwitch extends LitElement {
   }
 
   #toggle() {
-    if (this.disabled) return;
+    if (this.disabled || this._formDisabled) return;
     this.checked = !this.checked;
     this.dispatchEvent(
       new CustomEvent('ctk-change', { detail: { checked: this.checked }, bubbles: true, composed: true }),

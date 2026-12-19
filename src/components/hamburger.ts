@@ -1,7 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { setPresence } from '../motion.js';
-import { lockScroll, unlockScroll } from '../scroll-lock.js';
 import { baseStyles } from '../shared-styles.js';
 
 /**
@@ -9,7 +8,9 @@ import { baseStyles } from '../shared-styles.js';
  * content in the default slot; links inside the drawer close it when
  * clicked.
  *
- * Clicking the backdrop closes the drawer. Escape does not close it.
+ * The drawer is a modal `<dialog>`: the page behind it is inert, focus
+ * stays inside, and Escape, the back gesture or a backdrop click close it.
+ * Focus returns to the menu button on close.
  *
  * @slot - Drawer content (links, buttons, anything).
  * @fires ctk-toggle - detail: `{ open: boolean }`, whenever `open` changes after the first render.
@@ -72,26 +73,37 @@ export class CtkHamburger extends LitElement {
         transition: none;
       }
     }
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      background: rgba(26, 23, 37, 0.55);
-    }
     .drawer {
+      /* Undo the UA modal-dialog box (centered, padded) for a left drawer. */
       position: fixed;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      z-index: 1001;
-      box-sizing: border-box;
+      inset: 0 auto 0 0;
+      margin: 0;
+      padding: 0;
       width: 280px;
       max-width: 85vw;
-      padding: 20px 16px;
+      height: 100dvh;
+      max-height: none;
       overflow-y: auto;
-      background: var(--ctk-bg-soft, #ffffff);
+      /* Scroll gestures in the drawer and over the backdrop stay off the page. */
+      overscroll-behavior: contain;
+      border: 0;
       border-right: 3px solid var(--ctk-panel-ink, #1a1725);
+      background: var(--ctk-bg-soft, #ffffff);
+      color: var(--ctk-ink, #2b2740);
       box-shadow: 6px 0 0 var(--ctk-panel-ink, #1a1725);
+      font-family: var(--ctk-font-body, 'Poppins', sans-serif);
+    }
+    .drawer::backdrop {
+      background: rgba(26, 23, 37, 0.55);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+    /* Fills the dialog, so a click that lands on the <dialog> itself is a
+       click on the backdrop. */
+    .inner {
+      box-sizing: border-box;
+      min-height: 100%;
+      padding: 20px 16px;
     }
   `;
 
@@ -100,25 +112,9 @@ export class CtkHamburger extends LitElement {
   /** Accessible name for the button and the drawer. */
   @property() label = 'Menu';
 
-  #scrollLocked = false;
-
-  #setScrollLock(on: boolean) {
-    if (on === this.#scrollLocked) return;
-    this.#scrollLocked = on;
-    if (on) lockScroll();
-    else unlockScroll();
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    this.#setScrollLock(false);
-  }
-
   updated(changed: Map<string, unknown>) {
     if (changed.has('open')) {
-      this.#setScrollLock(this.open);
       setPresence(this.renderRoot.querySelector<HTMLElement>('.drawer'), this.open, 'slide-left');
-      setPresence(this.renderRoot.querySelector<HTMLElement>('.backdrop'), this.open, 'fade');
       // The first update has no previous value, so skip it.
       if (changed.get('open') !== undefined) {
         this.dispatchEvent(
@@ -140,17 +136,38 @@ export class CtkHamburger extends LitElement {
       >
         <span class="icon" aria-hidden="true"><span></span><span></span><span></span></span>
       </button>
-      <div class="backdrop" hidden @click=${() => (this.open = false)}></div>
-      <aside id="drawer" class="drawer" aria-label=${this.label} hidden @click=${this.#onDrawerClick}>
-        <slot></slot>
-      </aside>
+      <dialog
+        id="drawer"
+        class="drawer"
+        aria-label=${this.label}
+        @click=${this.#onDrawerClick}
+        @cancel=${this.#onCancel}
+        @close=${this.#onNativeClose}
+      >
+        <div class="inner"><slot></slot></div>
+      </dialog>
     `;
   }
 
   #onDrawerClick(e: Event) {
-    // Clicking a link inside the drawer navigates, so close it first.
     const target = e.target as Element | null;
+    // A click on the <dialog> itself (not .inner) is on the backdrop.
+    if (target === e.currentTarget) {
+      this.open = false;
+      return;
+    }
+    // Clicking a link inside the drawer navigates, so close it first.
     if (target?.closest?.('a[href]')) this.open = false;
+  }
+
+  #onCancel(e: Event) {
+    // Escape / back gesture: let `open = false` play the exit, then close.
+    e.preventDefault();
+    this.open = false;
+  }
+
+  #onNativeClose() {
+    if (this.open) this.open = false;
   }
 }
 

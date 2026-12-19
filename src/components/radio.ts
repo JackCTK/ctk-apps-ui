@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
+import { delegatingShadowRootOptions } from '../form-control.js';
 import { baseStyles } from '../shared-styles.js';
 
 /**
@@ -70,7 +71,7 @@ export class CtkRadio extends LitElement {
     }
   `;
 
-  /** Groups radios together — only one per `name` can be checked at a time. */
+  /** Groups radios together — only one per `name` can be checked at a time. Also the submitted field name. */
   @property() name = '';
   /** This radio's value, reported in `ctk-change`. */
   @property() value = '';
@@ -78,10 +79,50 @@ export class CtkRadio extends LitElement {
   @property({ type: Boolean, reflect: true }) checked = false;
   @property({ type: Boolean, reflect: true }) disabled = false;
 
+  static formAssociated = true;
+  static shadowRootOptions = delegatingShadowRootOptions;
+
+  @state() private _formDisabled = false;
+
+  #internals = this.attachInternals();
+
+  updated() {
+    // Only the checked radio of a group submits, like a native radio.
+    this.#internals.setFormValue(this.checked ? this.value : null, this.checked ? 'checked' : null);
+  }
+
+  /**
+   * `checked` reflects to the attribute, so the attribute no longer holds the
+   * markup default once the user toggles. Remember it on first connect.
+   */
+  #defaultChecked: boolean | null = null;
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.#defaultChecked ??= this.hasAttribute('checked');
+  }
+
+  formResetCallback() {
+    this.checked = this.#defaultChecked ?? false;
+  }
+
+  formDisabledCallback(disabled: boolean) {
+    this._formDisabled = disabled;
+  }
+
+  formStateRestoreCallback(state: string | File | FormData | null) {
+    this.checked = state === 'checked';
+  }
+
   render() {
     return html`
-      <label aria-disabled=${this.disabled}>
-        <input type="radio" .checked=${this.checked} ?disabled=${this.disabled} @change=${this.#onChange} />
+      <label aria-disabled=${this.disabled || this._formDisabled}>
+        <input
+          type="radio"
+          .checked=${this.checked}
+          ?disabled=${this.disabled || this._formDisabled}
+          @change=${this.#onChange}
+        />
         <span class="dot"></span>
         <slot>${this.label}</slot>
       </label>

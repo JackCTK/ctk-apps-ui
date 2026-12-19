@@ -1,5 +1,6 @@
 import { LitElement, css, html } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
+import { Anchor, anchoredStyles } from '../anchor.js';
 import { setPresence } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
 
@@ -18,10 +19,10 @@ import { baseStyles } from '../shared-styles.js';
 export class CtkDropdown extends LitElement {
   static styles = css`
     ${baseStyles}
+    ${anchoredStyles}
     :host {
       display: inline-block;
       max-width: 100%;
-      position: relative;
       font-family: var(--ctk-font-body, 'Poppins', sans-serif);
     }
     [hidden] {
@@ -59,9 +60,6 @@ export class CtkDropdown extends LitElement {
       transform: rotate(180deg);
     }
     .menu {
-      position: absolute;
-      top: calc(100% + 8px);
-      left: 0;
       min-width: 180px;
       /* Keep the menu on screen on narrow phones. */
       max-width: min(280px, calc(100vw - 32px));
@@ -75,7 +73,6 @@ export class CtkDropdown extends LitElement {
       border: 2.5px solid var(--ctk-panel-ink, #1a1725);
       border-radius: var(--ctk-radius-card, 6px);
       box-shadow: 4px 4px 0 var(--ctk-panel-ink, #1a1725);
-      z-index: 100;
     }
     ::slotted([role='menuitem']) {
       all: unset;
@@ -103,6 +100,7 @@ export class CtkDropdown extends LitElement {
   @query('.trigger') private trigger!: HTMLButtonElement;
 
   #active = -1;
+  #anchor = new Anchor({ placement: 'bottom-start', gap: 8 });
 
   connectedCallback() {
     super.connectedCallback();
@@ -112,6 +110,7 @@ export class CtkDropdown extends LitElement {
   disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener('click', this.#onOutside);
+    this.#anchor.closed();
   }
 
   #items(): HTMLElement[] {
@@ -215,8 +214,9 @@ export class CtkDropdown extends LitElement {
         </svg>
       </button>
       <div
-        class="menu"
+        class="menu anchored place-bottom-start"
         role="menu"
+        popover="manual"
         hidden
         @keydown=${this.#onMenuKey}
         @click=${(e: Event) => {
@@ -229,9 +229,15 @@ export class CtkDropdown extends LitElement {
     `;
   }
 
+  firstUpdated() {
+    this.#anchor.connect(this.trigger, this.renderRoot.querySelector<HTMLElement>('.menu'));
+  }
+
   updated(changed: Map<string, unknown>) {
     if (changed.has('open')) {
       setPresence(this.renderRoot.querySelector<HTMLElement>('.menu'), this.open);
+      if (this.open) this.#anchor.opened();
+      else this.#anchor.closed();
     }
   }
 }

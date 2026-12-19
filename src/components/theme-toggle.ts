@@ -4,14 +4,41 @@ import { baseStyles } from '../shared-styles.js';
 
 const STORAGE_KEY = 'ctk-ui-theme';
 
+type Scheme = 'light' | 'dark';
+
+const systemQuery = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null;
+
+const systemScheme = (): Scheme => (systemQuery()?.matches ? 'dark' : 'light');
+
+function readStored(): Scheme | null {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY);
+    return v === 'light' || v === 'dark' ? v : null;
+  } catch {
+    return null; // storage unavailable: follow the system
+  }
+}
+
 /**
  * `<ctk-theme-toggle>` — a tiny Card: same halftone-shadow technique,
- * scaled down, pill-shaped. Flips `[data-ctk-theme]` on `<html>` (so the
- * `tokens.css` dark overrides apply site-wide) and remembers the choice
- * in localStorage. Set `target="self"` to instead toggle the attribute
+ * scaled down, pill-shaped. A two-state toggle that switches to the opposite
+ * of the theme on screen.
+ *
+ * - With nothing stored the page follows the OS preference (no
+ *   `data-ctk-theme` attribute).
+ * - Switching away from the OS preference stores it (`localStorage`) and sets
+ *   `data-ctk-theme` on `<html>`.
+ * - Switching back to match the OS preference removes both, so the page
+ *   follows the OS again. A stored choice is kept even if the OS later
+ *   changes to match it.
+ *
+ * Other tabs stay in sync. Set `target="self"` to instead set the attribute
  * on this element's own parent, for isolated demos (e.g. inside Storybook).
  *
- * @fires ctk-theme-change - detail: `{ theme: 'light' | 'dark' }`
+ * @fires ctk-theme-change - detail: `{ theme: 'light' | 'dark', override: boolean }`
  */
 @customElement('ctk-theme-toggle')
 export class CtkThemeToggle extends LitElement {
@@ -53,50 +80,77 @@ export class CtkThemeToggle extends LitElement {
    * whole page) or `self` (this element's parent, for isolated previews). */
   @property() target: 'html' | 'self' = 'html';
 
-  @state() private _theme: 'light' | 'dark' = 'light';
+  /** Stored override, or null when following the system. */
+  @state() private _override: Scheme | null = null;
+  @state() private _system: Scheme = 'light';
+
+  /** The scheme on screen right now. */
+  get theme(): Scheme {
+    return this._override ?? this._system;
+  }
 
   connectedCallback() {
     super.connectedCallback();
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem(STORAGE_KEY);
-    } catch {
-      /* storage unavailable — fall through to system preference */
-    }
-    if (saved === 'dark' || saved === 'light') {
-      this._theme = saved;
-    } else if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-      this._theme = 'dark';
-    }
+    this._system = systemScheme();
+    this._override = readStored();
     this.#apply();
+    systemQuery()?.addEventListener('change', this.#onSystemChange);
+    window.addEventListener('storage', this.#onStorage);
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    systemQuery()?.removeEventListener('change', this.#onSystemChange);
+    window.removeEventListener('storage', this.#onStorage);
   }
 
   render() {
+    const next = this.theme === 'dark' ? 'light' : 'dark';
     return html`
       <div class="shadow"></div>
-      <button @click=${this.#toggle} aria-label="Toggle dark mode">
-        <span>${this._theme === 'dark' ? '☀️' : '🌙'}</span>
-        <span>${this._theme === 'dark' ? 'Light' : 'Dark'}</span>
+      <button type="button" @click=${this.#toggle} aria-label=${`Switch to ${next} theme`}>
+        <span aria-hidden="true">${next === 'light' ? '☀️' : '🌙'}</span>
+        <span aria-hidden="true">${next === 'light' ? 'Light' : 'Dark'}</span>
       </button>
     `;
   }
 
   #toggle() {
-    this._theme = this._theme === 'dark' ? 'light' : 'dark';
+    const target: Scheme = this.theme === 'dark' ? 'light' : 'dark';
+    // Only store a choice that differs from the system; choosing the system's
+    // own scheme undoes the override so the page follows the OS again.
+    this._override = target === this._system ? null : target;
     try {
-      localStorage.setItem(STORAGE_KEY, this._theme);
+      if (this._override) localStorage.setItem(STORAGE_KEY, this._override);
+      else localStorage.removeItem(STORAGE_KEY);
     } catch {
       /* ignore — theme still applies for this session */
     }
     this.#apply();
     this.dispatchEvent(
-      new CustomEvent('ctk-theme-change', { detail: { theme: this._theme }, bubbles: true, composed: true }),
+      new CustomEvent('ctk-theme-change', {
+        detail: { theme: this.theme, override: this._override !== null },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
+  #onSystemChange = () => {
+    // Re-render the label; a stored override is kept as is.
+    this._system = systemScheme();
+  };
+
+  #onStorage = (e: StorageEvent) => {
+    if (e.key !== null && e.key !== STORAGE_KEY) return;
+    this._override = readStored();
+    this.#apply();
+  };
+
   #apply() {
     const el = this.target === 'self' ? (this.parentElement ?? document.documentElement) : document.documentElement;
-    el.setAttribute('data-ctk-theme', this._theme);
+    if (this._override) el.setAttribute('data-ctk-theme', this._override);
+    else el.removeAttribute('data-ctk-theme');
   }
 }
 

@@ -27,14 +27,41 @@ correctly in light mode even if you skip this import — importing
 Three theme states are supported, same as the original design system:
 
 - No `data-ctk-theme` attribute + light OS preference → light theme
-- No `data-ctk-theme` attribute + dark OS preference → dark theme (via
-  `prefers-color-scheme`)
+- No `data-ctk-theme` attribute + dark OS preference → dark theme
 - `data-ctk-theme="light"` or `data-ctk-theme="dark"` on `<html>` (or any
   ancestor) → explicit override, regardless of OS preference
 
-`<ctk-theme-toggle>` manages this for you — drop it in anywhere and it
-reads/writes `data-ctk-theme` on `<html>` and persists the choice to
-`localStorage`.
+`tokens.css` sets `color-scheme` on the root and each attribute, and every
+color token is a `light-dark()` pair, so native UI (scrollbars, form
+controls, the page canvas) follows the theme too.
+
+`<ctk-theme-toggle>` manages this for you. It switches to the opposite of
+the theme on screen. Switching away from the OS preference stores the choice
+in `localStorage` and sets `data-ctk-theme` on `<html>`; switching back
+removes both, so the page follows the OS again. Open tabs stay in sync.
+
+To avoid a flash of the wrong theme on load, put this in `<head>`, before any
+stylesheet or module script:
+
+```html
+<meta name="color-scheme" content="light dark" />
+<script>
+  try {
+    const t = localStorage.getItem('ctk-ui-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-ctk-theme', t);
+  } catch {}
+</script>
+```
+
+## Overlays
+
+Menus, the select list, the date picker, tooltips and toasts open as
+`popover` elements in the browser's top layer, so a parent's `overflow` never
+clips them and they show above an open `<ctk-modal>`. They are placed with
+CSS anchor positioning and flip at the viewport edge; browsers without it
+get a small script fallback. `<ctk-modal>` and the `<ctk-hamburger>` drawer
+are native modal `<dialog>`s and keep the page from scrolling behind them
+with `overscroll-behavior`, without locking `overflow` on `<html>`.
 
 ## Usage
 

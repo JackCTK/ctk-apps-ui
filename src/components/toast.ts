@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { playEnter, playExit } from '../motion.js';
+import { playEnter, playExit, supportsPopover } from '../motion.js';
 import { baseStyles } from '../shared-styles.js';
 
 export type CtkToastVariant = 'info' | 'success' | 'warning' | 'danger';
@@ -109,11 +109,21 @@ export class CtkToast extends LitElement {
     `;
   }
 
+  /** Move focus to this toast's dismiss button. */
+  focusClose() {
+    this.renderRoot.querySelector<HTMLElement>('.close')?.focus();
+  }
+
   dismiss = () => {
     if (this.#dismissing) return;
     this.#dismissing = true;
     window.clearTimeout(this.#timer);
+    // If focus is in this toast, hand it to a neighbouring toast so keyboard
+    // users stay in the stack instead of falling back to <body>.
+    const hadFocus = this.matches(':focus-within');
+    const next = (this.nextElementSibling ?? this.previousElementSibling) as CtkToast | null;
     playExit(this).then(() => {
+      if (hadFocus && next instanceof CtkToast) next.focusClose();
       this.remove();
       this.dispatchEvent(new CustomEvent('ctk-dismiss', { bubbles: true, composed: true }));
     });
@@ -128,24 +138,7 @@ export function showToast(
   message: string,
   options: { variant?: CtkToastVariant; duration?: number } = {},
 ): CtkToast {
-  let region = document.querySelector<HTMLElement>('.ctk-toast-region');
-  if (!region) {
-    region = document.createElement('div');
-    region.className = 'ctk-toast-region';
-    Object.assign(region.style, {
-      position: 'fixed',
-      top: '16px',
-      right: '16px',
-      left: '16px',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'flex-end',
-      pointerEvents: 'none',
-      gap: '10px',
-      zIndex: '1000',
-    });
-    document.body.appendChild(region);
-  }
+  const region = toastRegion();
   const toast = document.createElement('ctk-toast') as CtkToast;
   toast.variant = options.variant ?? 'info';
   toast.announce = false;
@@ -153,7 +146,56 @@ export function showToast(
   if (options.duration !== undefined) toast.duration = options.duration;
   toast.textContent = message;
   region.appendChild(toast);
+  raise(region);
   return toast;
+}
+
+/**
+ * The page-level stack every `showToast()` adds to. It is a named region so
+ * screen-reader users can find past toasts, and a manual popover so it sits in
+ * the top layer, above an open `<ctk-modal>` instead of behind its backdrop.
+ */
+function toastRegion(): HTMLElement {
+  let region = document.querySelector<HTMLElement>('.ctk-toast-region');
+  if (region) return region;
+  region = document.createElement('div');
+  region.className = 'ctk-toast-region';
+  region.setAttribute('role', 'region');
+  region.setAttribute('aria-label', 'Notifications');
+  if (supportsPopover()) region.setAttribute('popover', 'manual');
+  Object.assign(region.style, {
+    position: 'fixed',
+    inset: '16px 16px auto 16px',
+    margin: '0',
+    padding: '0',
+    border: '0',
+    background: 'transparent',
+    overflow: 'visible',
+    width: 'auto',
+    height: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-end',
+    pointerEvents: 'none',
+    gap: '10px',
+    zIndex: '1000',
+  });
+  document.body.appendChild(region);
+  return region;
+}
+
+/**
+ * Put the region on top of the top layer. A modal opened after the first
+ * toast would otherwise cover it, so re-show it each time a toast is added.
+ */
+function raise(region: HTMLElement) {
+  if (!region.hasAttribute('popover')) return;
+  try {
+    if (region.matches(':popover-open')) region.hidePopover();
+    region.showPopover();
+  } catch {
+    /* not connected or not a popover: stays a fixed element with z-index */
+  }
 }
 
 const liveRegions: Partial<Record<'polite' | 'assertive', HTMLElement>> = {};
@@ -183,11 +225,18 @@ function liveRegion(politeness: 'polite' | 'assertive'): HTMLElement {
 }
 
 /**
- * Read `message` out to screen readers through a page-level live region that
- * stays in the DOM. The text is set a moment after the region exists and is
+ * Read `message` out to screen readers with `document.ariaNotify()` where the
+ * browser has it, else through a page-level live region that stays in the DOM. The text is set a moment after the region exists and is
  * cleared first, so repeating the same message is announced again.
  */
 export function announce(message: string, politeness: 'polite' | 'assertive' = 'polite') {
+  const doc = document as Document & {
+    ariaNotify?: (message: string, options?: { priority?: 'normal' | 'high' }) => void;
+  };
+  if (typeof doc.ariaNotify === 'function') {
+    doc.ariaNotify(message, { priority: politeness === 'assertive' ? 'high' : 'normal' });
+    return;
+  }
   const el = liveRegion(politeness);
   el.textContent = '';
   window.setTimeout(() => {

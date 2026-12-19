@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
+import { delegatingShadowRootOptions } from '../form-control.js';
 import { baseStyles } from '../shared-styles.js';
 
 /**
@@ -105,7 +106,35 @@ export class CtkSlider extends LitElement {
     }
   `;
 
+  static formAssociated = true;
+  static shadowRootOptions = delegatingShadowRootOptions;
+
   @property({ type: Number }) value = 0;
+  /** Field name submitted with the owning form. */
+  @property() name = '';
+
+  @state() private _formDisabled = false;
+  #defaultValue: number | null = null;
+  #internals = this.attachInternals();
+
+  updated() {
+    if (this.#defaultValue === null) this.#defaultValue = this.value;
+    this.#internals.setFormValue(String(this.value));
+  }
+
+  formResetCallback() {
+    const attr = this.getAttribute('value');
+    this.value = attr !== null ? Number(attr) : (this.#defaultValue ?? this.min);
+  }
+
+  formDisabledCallback(disabled: boolean) {
+    this._formDisabled = disabled;
+  }
+
+  formStateRestoreCallback(state: string | File | FormData | null) {
+    if (typeof state === 'string' && state !== '') this.value = Number(state);
+  }
+
   @property({ type: Number }) min = 0;
   @property({ type: Number }) max = 100;
   @property({ type: Number }) step = 1;
@@ -130,7 +159,7 @@ export class CtkSlider extends LitElement {
         max=${this.max}
         step=${this.step}
         .value=${String(this.value)}
-        ?disabled=${this.disabled}
+        ?disabled=${this.disabled || this._formDisabled}
         aria-label=${this.label || 'Value'}
         aria-valuetext=${String(this.value)}
         style="--pct: ${pct}%"

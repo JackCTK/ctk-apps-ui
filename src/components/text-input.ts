@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { baseStyles } from '../shared-styles.js';
-import { delegatingShadowRootOptions, hostLabelText, submitOnEnter, syncValidity } from '../form-control.js';
+import { delegatingShadowRootOptions, hostLabelText, submitOnEnter, syncValidity, rerenderAfterUpdate } from '../form-control.js';
 
 const fieldStyles = css`
   ${baseStyles}
@@ -185,6 +185,7 @@ export class CtkTextInput extends LitElement {
 
   formDisabledCallback(disabled: boolean) {
     this._formDisabled = disabled;
+    rerenderAfterUpdate(this);
   }
 
   formStateRestoreCallback(state: string | File | FormData | null) {

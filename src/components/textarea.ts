@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { fieldStyles } from './text-input.js';
-import { delegatingShadowRootOptions, hostLabelText, syncValidity } from '../form-control.js';
+import { delegatingShadowRootOptions, hostLabelText, syncValidity, rerenderAfterUpdate } from '../form-control.js';
 
 /**
  * `<ctk-textarea>` — same panel styling as `<ctk-text-input>`, resizable
@@ -101,6 +101,7 @@ export class CtkTextarea extends LitElement {
 
   formDisabledCallback(disabled: boolean) {
     this._formDisabled = disabled;
+    rerenderAfterUpdate(this);
   }
 
   formStateRestoreCallback(state: string | File | FormData | null) {

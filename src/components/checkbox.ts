@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { baseStyles } from '../shared-styles.js';
-import { delegatingShadowRootOptions, hostLabelText } from '../form-control.js';
+import { delegatingShadowRootOptions, hostLabelText, rerenderAfterUpdate } from '../form-control.js';
 
 /**
  * `<ctk-checkbox>` — thick outline, fills with an accent color when
@@ -151,6 +151,7 @@ export class CtkCheckbox extends LitElement {
 
   formDisabledCallback(disabled: boolean) {
     this._formDisabled = disabled;
+    rerenderAfterUpdate(this);
   }
 
   /**

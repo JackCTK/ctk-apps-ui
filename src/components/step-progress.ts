@@ -73,7 +73,7 @@ export class CtkStepProgress extends LitElement {
     }
     li[data-state='current'] .dot {
       background: #ffffff;
-      color: #var(--ctk-bg-soft, #ffffff);
+      color: var(--ctk-bg-soft, #ffffff);
       box-shadow: 3px 3px 0 var(--ctk-panel-ink, #1a1725);
       transform: translateY(-2px);
       border: 3px solid var(--ctk-bg-soft, #ffffff);

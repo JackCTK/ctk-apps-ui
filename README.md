@@ -210,13 +210,15 @@ When a pull request is merged into `main`, the release workflow runs the
 Storybook browser tests and builds the package. If they pass, it increments
 the patch version, updates `package.json` and `package-lock.json`, commits
 that version to `main`, and creates a matching `vX.Y.Z` tag and GitHub
-Release. The release workflow needs `contents: write` for `GITHUB_TOKEN` and
-the repository must allow that token to push to `main`; it does not bypass
-branch protection.
+Release. After the release succeeds, a second job checks out that exact tag,
+reruns the Storybook tests and build, then publishes the package to npm.
+The workflow needs `contents: write` and `id-token: write` for `GITHUB_TOKEN`
+and npm provenance; the repository must allow that token to push to `main`.
+It does not bypass branch protection.
 
-The existing `publish.yml` publishes to npm for pushed `v*` tags. Tags made
-by the release workflow use `GITHUB_TOKEN`, so [GitHub does not start another
-workflow for that tag push](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
-Automated releases therefore do not publish to npm. Manually pushed `v*`
-tags that match `package.json` still run `publish.yml` and publish the
-package.
+The release workflow publishes using the existing `NPM_TOKEN` repository
+secret. It verifies the tag matches `package.json` and skips only when npm
+confirms that exact package version is already published; other registry
+errors fail the job. The existing `publish.yml` still publishes manually
+pushed `v*` tags. The release workflow publishes directly because GitHub
+does not start another workflow for tag pushes made with `GITHUB_TOKEN`.

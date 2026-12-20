@@ -204,15 +204,19 @@ npm run storybook       # interactive docs at http://localhost:6006
 npm run build-storybook # static docs build
 ```
 
-## Publishing
+## Releases and publishing
 
-This package is scoped (`@ctk-apps/ui`) with `publishConfig.access: public`,
-so it can publish without a paid npm organization. To publish a new
-version:
+When a pull request is merged into `main`, the release workflow runs the
+Storybook browser tests and builds the package. If they pass, it increments
+the patch version, updates `package.json` and `package-lock.json`, commits
+that version to `main`, and creates a matching `vX.Y.Z` tag and GitHub
+Release. The release workflow needs `contents: write` for `GITHUB_TOKEN` and
+the repository must allow that token to push to `main`; it does not bypass
+branch protection.
 
-```bash
-npm version patch   # or minor / major
-npm run build        # prepublishOnly also runs this automatically
-npm login            # if not already logged in
-npm publish
-```
+The existing `publish.yml` publishes to npm for pushed `v*` tags. Tags made
+by the release workflow use `GITHUB_TOKEN`, so [GitHub does not start another
+workflow for that tag push](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
+Automated releases therefore do not publish to npm. Manually pushed `v*`
+tags that match `package.json` still run `publish.yml` and publish the
+package.

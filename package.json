@@ -1,6 +1,6 @@
 {
   "name": "@ctk-apps/ui",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "CTK Apps comic-panel UI components — framework-agnostic Web Components built with Lit. Works in React, Vue, and plain HTML.",
   "type": "module",
   "license": "MIT",

@@ -40,6 +40,8 @@ export class CtkSwitch extends LitElement {
       outline-offset: 2px;
     }
     .track {
+      /* The thumb offsets below are measured inside the border. */
+      box-sizing: content-box;
       position: relative;
       width: 48px;
       height: 24px;

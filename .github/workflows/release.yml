@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     types: [closed]
+    # Nothing in the package changes, so there is no version to publish.
+    paths-ignore:
+      - '.github/**'
 
 permissions:
   contents: write

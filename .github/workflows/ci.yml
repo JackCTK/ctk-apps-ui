@@ -1,0 +1,39 @@
+name: CI
+
+# Checks a pull request before it is merged. It never publishes and uses no secrets.
+# No path filters, so the check always reports and can be required on main.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Storybook tests
+        run: npx vitest run --project=storybook
+
+      # Still runs after a failed test, so one run shows every problem.
+      - name: Build package
+        if: ${{ !cancelled() }}
+        run: npm run build

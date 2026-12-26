@@ -18,6 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # A-03 trial only: fails on purpose. Never merge.
+      - run: exit 1
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4

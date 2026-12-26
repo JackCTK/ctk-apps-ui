@@ -1,7 +1,7 @@
 name: Publish to npm
 
-# Publishes when you push a version tag, e.g.:
-#   npm version patch && git push --follow-tags
+# Only for a version tag pushed by hand. Normal releases come from release.yml, which
+# publishes by itself: a tag it pushes with GITHUB_TOKEN does not start this workflow.
 on:
   push:
     tags:

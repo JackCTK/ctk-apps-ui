@@ -18,8 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # A-03 trial only: fails on purpose. Never merge.
-      - run: exit 1
+      # A-03 trial only: passes. Never merge.
+      - run: "true"
 
       - uses: actions/checkout@v4
 

@@ -32,8 +32,12 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Select patch version
+      # Label the pull request release:minor or release:major to raise more than the
+      # patch number. See .github/RELEASING.md.
+      - name: Select version
         id: version
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           git fetch origin main --tags
           main_sha="$(git rev-parse origin/main)"
@@ -74,7 +78,16 @@ jobs:
             exit 1
           fi
 
-          npm version patch --no-git-tag-version --ignore-scripts
+          # The highest level wins when a pull request has more than one label.
+          level=patch
+          for candidate_level in minor major; do
+            if jq -e --arg label "release:$candidate_level" 'index($label) != null' <<< "$PR_LABELS" >/dev/null; then
+              level="$candidate_level"
+            fi
+          done
+          echo "Release level: $level"
+
+          npm version "$level" --no-git-tag-version --ignore-scripts
           version="$(node -p "require('./package.json').version")"
           tag="v$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then

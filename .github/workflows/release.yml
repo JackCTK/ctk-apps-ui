@@ -32,21 +32,33 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Select patch version
+      # Label the pull request release:minor or release:major to raise more than the
+      # patch number. See .github/RELEASING.md.
+      - name: Select version
         id: version
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: |
           git fetch origin main --tags
           main_sha="$(git rev-parse origin/main)"
           release_commit=""
           release_tag=""
 
+          # A pull request that only changes .github/ starts no release of its own, so
+          # this run must still release when one is merged after it.
+          only_github_changed() {
+            git merge-base --is-ancestor "$1" "$2" &&
+              git diff --quiet "$1" "$2" -- . ':(exclude).github/**'
+          }
+
           while IFS= read -r candidate; do
             [[ "$candidate" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
             candidate_commit="$(git rev-list -n 1 "$candidate")"
             candidate_parent="$(git rev-parse "$candidate_commit^" 2>/dev/null || true)"
             candidate_subject="$(git show -s --format=%s "$candidate_commit")"
-            if [ "$candidate_parent" = "$GITHUB_SHA" ] &&
-              [ "$candidate_subject" = "chore(release): $candidate" ]; then
+            if [ "$candidate_subject" = "chore(release): $candidate" ] &&
+              [ -n "$candidate_parent" ] &&
+              only_github_changed "$GITHUB_SHA" "$candidate_parent"; then
               release_commit="$candidate_commit"
               release_tag="$candidate"
               break
@@ -62,10 +74,11 @@ jobs:
             exit 0
           fi
 
-          if [ "$main_sha" != "$GITHUB_SHA" ]; then
+          if ! only_github_changed "$GITHUB_SHA" "$main_sha"; then
             echo "main moved after this merge; refusing to release a stale commit" >&2
             exit 1
           fi
+          git checkout --detach "$main_sha"
 
           current_version="$(node -p "require('./package.json').version")"
           latest_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)"
@@ -74,7 +87,16 @@ jobs:
             exit 1
           fi
 
-          npm version patch --no-git-tag-version --ignore-scripts
+          # The highest level wins when a pull request has more than one label.
+          level=patch
+          for candidate_level in minor major; do
+            if jq -e --arg label "release:$candidate_level" 'index($label) != null' <<< "$PR_LABELS" >/dev/null; then
+              level="$candidate_level"
+            fi
+          done
+          echo "Release level: $level"
+
+          npm version "$level" --no-git-tag-version --ignore-scripts
           version="$(node -p "require('./package.json').version")"
           tag="v$version"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
@@ -107,10 +129,14 @@ jobs:
 
           if [ "$mode" = "new" ]; then
             git fetch origin main
-            if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            # The checks still hold when only .github/ changed: the package is the same.
+            # The checkout keeps the version bump and puts the release on the new main.
+            if ! git merge-base --is-ancestor HEAD origin/main ||
+              ! git diff --quiet HEAD origin/main -- . ':(exclude).github/**'; then
               echo "main moved while checks were running; refusing to release a stale commit" >&2
               exit 1
             fi
+            git checkout --detach origin/main
 
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

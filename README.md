@@ -206,15 +206,25 @@ npm run build-storybook # static docs build
 
 ## Releases and publishing
 
-When a pull request is merged into `main`, the release workflow runs the
-Storybook browser tests and builds the package. If they pass, it increments
-the patch version, updates `package.json` and `package-lock.json`, commits
-that version to `main`, and creates a matching `vX.Y.Z` tag and GitHub
-Release. After the release succeeds, a second job checks out that exact tag,
-reruns the Storybook tests and build, then publishes the package to npm.
-The workflow needs `contents: write` and `id-token: write` for `GITHUB_TOKEN`
-and npm provenance; the repository must allow that token to push to `main`.
-It does not bypass branch protection.
+The latest version is on [npm](https://www.npmjs.com/package/@ctk-apps/ui) and
+on the [Releases page](https://github.com/JackCTK/ctk-apps-ui/releases). The
+version in `package.json` on `main` is not updated by a release, so do not
+read it or edit it.
+
+When a pull request is merged into `main`, the release workflow counts the
+next version from the latest `vX.Y.Z` tag. It raises the patch version, or
+the minor or major version when the pull request has the `release:minor` or
+`release:major` label. It then runs the Storybook browser tests and builds
+the package. If they pass, it writes the version to `package.json` and
+`package-lock.json` in a commit that only the new tag points to, and creates
+a GitHub Release. It never pushes to `main`. After that, a second job checks
+out that exact tag, reruns the tests and build, then publishes to npm.
+Pull requests that only change `.github/` do not release. See
+[RELEASING.md](https://github.com/JackCTK/ctk-apps-ui/blob/main/.github/RELEASING.md)
+for labels and failed releases.
+
+The workflow needs `contents: write` to push the tag and `id-token: write`
+for npm provenance.
 
 The release workflow publishes using the existing `NPM_TOKEN` repository
 secret. It verifies the tag matches `package.json` and skips only when npm

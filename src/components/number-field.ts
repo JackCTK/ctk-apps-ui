@@ -152,6 +152,8 @@ export class CtkNumberField extends LitElement {
     // `value` already matches the text.
     if (changed.has('value') && this.value !== this.#emitted) {
       this.text = this.value == null ? '' : String(this.value);
+      // Remember it, so going back to the last typed number also updates the text.
+      this.#emitted = this.value;
     }
   }
 
